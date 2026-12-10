@@ -1,7 +1,7 @@
 /* Daily Spend — all data stays in this browser (localStorage). No server, no tracking. */
 'use strict';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const KEY = 'dailyspend.v1';
 const DEFAULT_CATS = [
   { id: 'food', name: 'Food & Drinks', icon: '🍜', budget: 450 },
@@ -67,6 +67,37 @@ const pct = (n) => `${Math.round(n * 100)}%`;
 const cat = id => db.cats.find(c => c.id === id) || { id, name: 'Others', icon: '📦', budget: 0 };
 const totalBudget = () => db.cats.reduce((s, c) => s + (+c.budget || 0), 0);
 const inPeriod = prefix => db.entries.filter(e => e.date.startsWith(prefix));
+
+/* soft colour behind each category icon */
+const TINTS = { food: 'rgba(244,114,48,.16)', transport: 'rgba(37,125,224,.16)', bills: 'rgba(0,184,148,.17)', shopping: 'rgba(238,127,172,.22)', fun: 'rgba(106,76,226,.16)', edu: 'rgba(242,166,0,.2)', health: 'rgba(10,172,35,.15)', other: 'rgba(120,128,160,.18)' };
+const EXTRA_TINTS = Object.values(TINTS);
+function tint(id) {
+  if (TINTS[id]) return `style="--tint:${TINTS[id]}"`;
+  const i = Math.max(0, db.cats.findIndex(c => c.id === id));
+  return `style="--tint:${EXTRA_TINTS[i % EXTRA_TINTS.length]}"`;
+}
+/* decorative mountain illustration for hero cards */
+function art() {
+  return `<div class="art" aria-hidden="true"><svg viewBox="0 0 400 160" preserveAspectRatio="none">
+    <path d="M0 112 L52 74 L96 98 L158 34 L214 92 L268 52 L330 96 L400 64 V160 H0Z" fill="rgba(255,255,255,.10)"/>
+    <path d="M158 34 L176 52 L166 50 L158 58 L149 49 L141 51Z" fill="rgba(255,255,255,.32)"/>
+    <path d="M268 52 L282 66 L273 64 L266 70 L259 63 L254 65Z" fill="rgba(255,255,255,.28)"/>
+    <path d="M0 140 L70 100 L128 126 L200 84 L270 128 L336 104 L400 122 V160 H0Z" fill="rgba(255,255,255,.14)"/>
+  </svg></div>`;
+}
+function scene() {
+  return `<svg viewBox="0 0 400 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <circle cx="300" cy="90" r="46" fill="rgba(255,236,190,.85)"/>
+    <circle cx="300" cy="90" r="74" fill="rgba(255,236,190,.15)"/>
+    <g fill="rgba(255,255,255,.55)"><ellipse cx="90" cy="70" rx="46" ry="14"/><ellipse cx="120" cy="60" rx="30" ry="14"/><ellipse cx="350" cy="170" rx="38" ry="11"/></g>
+    <path d="M0 250 L70 170 L120 215 L200 110 L280 205 L330 160 L400 215 V420 H0Z" fill="rgba(255,255,255,.16)"/>
+    <path d="M200 110 L228 144 L212 140 L200 152 L188 140 L172 144Z" fill="rgba(255,255,255,.75)"/>
+    <path d="M70 170 L90 193 L78 190 L70 198 L62 190 L52 193Z" fill="rgba(255,255,255,.6)"/>
+    <path d="M0 300 L90 236 L160 280 L250 214 L340 276 L400 250 V420 H0Z" fill="rgba(255,255,255,.22)"/>
+    <g fill="rgba(20,30,90,.35)">${[30, 60, 330, 360, 385].map((x, i) => `<path d="M${x} ${330 - i % 2 * 8} l14 34 h-28z M${x} ${348 - i % 2 * 8} l18 40 h-36z"/>`).join('')}</g>
+    <path d="M0 360 C100 330 300 340 400 320 V420 H0Z" fill="rgba(255,255,255,.28)"/>
+  </svg>`;
+}
 function status(ratio) {
   if (ratio > 1) return { cls: 'bad', label: '✕ Over' };
   if (ratio >= 0.8) return { cls: 'warn', label: '! Near limit' };
@@ -95,17 +126,24 @@ views.today = () => {
   const todays = db.entries.filter(e => e.date === t);
   const mEntries = inPeriod(thisMonth());
   const mTotal = sum(mEntries), budget = totalBudget();
+  const name = (db.settings.name || '').trim();
+  const ratio = budget ? mTotal / budget : 0, st = status(ratio);
+  const hour = d.getHours(), hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   return `
-    <p class="eyebrow">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_LONG[d.getMonth()]}</p>
-    <h1>Today</h1>
+    <div class="greet">
+      <div><h1>${name ? `Hi, ${esc(name)} 👋` : `${hello} 👋`}</h1><p>${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_LONG[d.getMonth()]} · track your spending</p></div>
+      <button class="avatar" data-act="goto-settings" aria-label="Settings">${name ? esc(name[0].toUpperCase()) : '☺'}</button>
+    </div>
     ${backupBanner()}
-    <div class="card today-sum">
-      <div><div class="muted" style="font-size:13px">Spent today</div><div class="v">${money(sum(todays))}</div></div>
-      <div style="text-align:right"><div class="muted" style="font-size:13px">This month</div><div class="v">${money(mTotal, 0)}</div>
-      <div class="tag ${status(budget ? mTotal / budget : 0).cls}">${budget ? pct(mTotal / budget) + ' of budget' : ''}</div></div>
+    <div class="card hero">
+      ${art()}
+      <div class="label">Spent today</div>
+      <div class="big">${money(sum(todays))}</div>
+      <div class="sub">This month ${money(mTotal, 0)}${budget ? ` of ${money(budget, 0)}` : ''} <span class="pill">${st.label}</span></div>
+      <div class="progress ${st.cls}" role="img" aria-label="${pct(ratio)} of monthly budget used"><span style="width:${Math.min(100, ratio * 100)}%"></span></div>
     </div>
     ${entryForm()}
-    ${todays.length ? `<div class="section-title"><span>Today’s spending</span></div>${txList(todays, false)}` : ''}
+    ${todays.length ? `<div class="section-title"><span>Today’s spending</span><span>${todays.length} item${todays.length > 1 ? 's' : ''}</span></div>${txList(todays, false)}` : ''}
   `;
 };
 
@@ -114,7 +152,7 @@ views.edit = () => {
   if (!e) { ui.tab = ui.back; return views[ui.tab](); }
   return `
     <button class="back" data-act="cancel-edit">‹ Back</button>
-    <h1>Edit</h1>
+    <h1 class="page-title">Edit spending</h1>
     ${entryForm(true)}
     <button class="btn danger" data-act="delete">Delete entry</button>
   `;
@@ -124,24 +162,26 @@ function entryForm(editing = false) {
   const f = ui.form;
   const picks = editing ? [] : quickPicks();
   return `
-    ${picks.length ? `<div class="section-title"><span>Quick add</span></div>
-      <div class="picks">${picks.map((p, i) => `<button class="pick" data-act="pick" data-i="${i}">${cat(p.cat).icon} ${esc(p.item)}<b>${money(p.amount)}</b></button>`).join('')}</div>` : ''}
-    <div class="card" style="padding:10px 16px 14px">
+    ${picks.length ? `<div class="section-title"><span>Quick add</span><span>tap to fill</span></div>
+      <div class="picks">${picks.map((p, i) => `<button class="pick" data-act="pick" data-i="${i}"><span class="ic" ${tint(p.cat)}>${esc(cat(p.cat).icon)}</span><span>${esc(p.item)}<small>${money(p.amount)}</small></span></button>`).join('')}</div>` : ''}
+    ${editing ? '' : `<div class="section-title"><span>New spending</span></div>`}
+    <div class="card amount-card">
+      <div class="lbl">How much?</div>
       <div class="amount"><span class="cur">${esc(db.settings.currency)}</span>
         <input id="f-amount" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="0.00" value="${esc(f.amount)}" aria-label="Amount"></div>
     </div>
     <div class="chips" role="radiogroup" aria-label="Category">
-      ${db.cats.map(c => `<button class="chip${f.cat === c.id ? ' on' : ''}" data-act="cat" data-id="${esc(c.id)}" role="radio" aria-checked="${f.cat === c.id}"><span class="ic">${esc(c.icon)}</span>${esc(shortName(c.name))}</button>`).join('')}
+      ${db.cats.map(c => `<button class="chip${f.cat === c.id ? ' on' : ''}" data-act="cat" data-id="${esc(c.id)}" role="radio" aria-checked="${f.cat === c.id}"><span class="ic" ${tint(c.id)}>${esc(c.icon)}</span>${esc(shortName(c.name))}</button>`).join('')}
     </div>
     <div class="list">
       <div class="cell"><label for="f-item">Item</label><input id="f-item" list="dl-items" maxlength="60" placeholder="e.g. Nasi lemak" value="${esc(f.item)}" enterkeyhint="done" autocomplete="off"></div>
-      <div class="cell"><span class="k">Type</span><div class="seg" style="max-width:200px;margin-left:auto">${['Need', 'Want'].map(t => `<button data-act="type" data-v="${t}" class="${f.type === t ? 'on' : ''}">${t}</button>`).join('')}</div></div>
-      <div class="cell"><span class="k">Paid</span><div class="seg" style="margin-left:auto">${PAYS.map(p => `<button data-act="pay" data-v="${p}" class="${f.pay === p ? 'on' : ''}">${p}</button>`).join('')}</div></div>
+      <div class="field"><span class="k">Type</span><div class="seg">${['Need', 'Want'].map(t => `<button data-act="type" data-v="${t}" class="${f.type === t ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+      <div class="field"><span class="k">Paid with</span><div class="seg">${PAYS.map(p => `<button data-act="pay" data-v="${p}" class="${f.pay === p ? 'on' : ''}">${p}</button>`).join('')}</div></div>
       <div class="cell"><label for="f-date">Date</label><input id="f-date" type="date" value="${esc(f.date)}" max="2099-12-31"></div>
       <div class="cell"><label for="f-note">Note</label><input id="f-note" maxlength="120" placeholder="Optional" value="${esc(f.note)}" autocomplete="off"></div>
     </div>
     <datalist id="dl-items">${[...new Set(db.entries.slice(-300).map(e => e.item).filter(Boolean))].slice(-80).map(i => `<option value="${esc(i)}">`).join('')}</datalist>
-    <button class="btn" data-act="save">${editing ? 'Save changes' : 'Add spending'}</button>
+    <button class="btn" data-act="save">${editing ? 'Save changes' : 'Add spending'} <span class="arrow">→</span></button>
   `;
 }
 function shortName(n) { return n.replace(' & Subscriptions', '').replace(' & Drinks', '').replace('Entertainment', 'Fun'); }
@@ -168,7 +208,7 @@ function txList(entries, grouped = true) {
   const sorted = [...entries].sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
   const row = e => {
     const c = cat(e.cat);
-    return `<button class="cell ind tx" data-act="edit" data-id="${esc(e.id)}"><span class="ic">${esc(c.icon)}</span>
+    return `<button class="cell ind tx" data-act="edit" data-id="${esc(e.id)}"><span class="ic" ${tint(e.cat)}>${esc(c.icon)}</span>
       <div class="grow"><div class="t">${esc(e.item || c.name)}</div><div class="s">${esc(c.name)} · ${esc(e.pay || '')}${e.note ? ' · ' + esc(e.note) : ''}</div></div>
       <div class="amt">${money(e.amount)}${e.type === 'Want' ? '<small>Want</small>' : ''}</div></button>`;
   };
@@ -191,10 +231,11 @@ views.month = () => {
   return `${head}
   <div class="grid">
     <div class="card hero span">
+      ${art()}
       <div class="label">Spent${isCur ? ' so far' : ''}</div>
       <div class="big">${money(total)}</div>
-      <div class="sub">of ${money(budget, 0)} budget · <span class="tag ${st.cls}">${st.label}</span></div>
-      <div class="progress" role="img" aria-label="${pct(ratio)} of budget used"><span style="width:${Math.min(100, ratio * 100)}%;background:var(--${st.cls})"></span></div>
+      <div class="sub">of ${money(budget, 0)} budget <span class="pill">${st.label}</span></div>
+      <div class="progress ${st.cls}" role="img" aria-label="${pct(ratio)} of budget used"><span style="width:${Math.min(100, ratio * 100)}%"></span></div>
       <div class="stats">
         <div class="stat"><div class="k">${total > budget ? 'Over by' : 'Left'}</div><div class="v">${money(Math.abs(budget - total), 0)}</div></div>
         <div class="stat"><div class="k">Per day</div><div class="v">${money(total / elapsed, 0)}</div></div>
@@ -213,7 +254,7 @@ views.month = () => {
       <div class="card" style="padding-top:6px;padding-bottom:6px">${catRows(es, 1)}</div>
     </div>
   </div>
-  <div class="section-title"><span>All spending · ${es.length}</span></div>
+  <div class="section-title"><span>All spending</span><span>${es.length} items</span></div>
   ${txList(es)}`;
 };
 
@@ -237,8 +278,8 @@ function needWant(need, want) {
   const t = need + want || 1;
   return `<div class="split" role="img" aria-label="Need ${pct(need / t)}, Want ${pct(want / t)}">
       ${need > 0 ? `<i style="flex:${need};background:var(--need)"></i>` : ''}${want > 0 ? `<i style="flex:${want};background:var(--want)"></i>` : ''}</div>
-    <div class="kv"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--need);margin-right:8px"></i>Need</span><b>${money(need)} · ${pct(need / t)}</b></div>
-    <div class="kv"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--want);margin-right:8px"></i>Want</span><b>${money(want)} · ${pct(want / t)}</b></div>`;
+    <div class="kv"><span><i class="sw" style="background:var(--need)"></i>Need</span><b>${money(need)} · ${pct(need / t)}</b></div>
+    <div class="kv"><span><i class="sw" style="background:var(--want)"></i>Want</span><b>${money(want)} · ${pct(want / t)}</b></div>`;
 }
 
 function catRows(es, months) {
@@ -250,7 +291,7 @@ function catRows(es, months) {
   rows.sort((a, b) => b.v - a.v);
   return rows.map(({ c, v }) => {
     const b = (+c.budget || 0) * months, r = b ? v / b : (v > 0 ? 2 : 0), s = status(r);
-    return `<div class="cat-row"><span class="ic">${esc(c.icon)}</span><div class="grow">
+    return `<div class="cat-row"><span class="ic" ${tint(c.id)}>${esc(c.icon)}</span><div class="grow">
       <div class="line"><span>${esc(c.name)}</span><b>${money(v)}</b></div>
       <div class="meter"><span style="width:${b ? Math.min(100, r * 100) : 0}%;background:var(--${v > 0 ? s.cls : 'need'})"></span></div>
       <div class="sub"><span>${b ? `${pct(r)} of ${money(b, 0)}` : 'No budget'} · ${pct(v / total)} of total</span>${v > 0 && b ? `<span class="tag ${s.cls}">${s.label}</span>` : ''}</div>
@@ -311,13 +352,14 @@ views.year = () => {
   const want = sum(es.filter(e => e.type === 'Want'));
   return `${head}
   <div class="grid">
-    <div class="card hero span">
+    <div class="card hero alt span">
+      ${art()}
       <div class="label">Spent in ${y}</div>
       <div class="big">${money(total)}</div>
       <div class="sub">over ${counted} month${counted > 1 ? 's' : ''} · ${es.length} purchases</div>
       <div class="stats">
         <div class="stat"><div class="k">Avg / month</div><div class="v">${money(avg, 0)}</div></div>
-        <div class="stat"><div class="k">Saved (est.)</div><div class="v" style="color:var(--${saved >= 0 ? 'good-text' : 'bad'})">${money(saved, 0)}</div></div>
+        <div class="stat"><div class="k">Saved (est.)</div><div class="v">${money(saved, 0)}</div></div>
         <div class="stat"><div class="k">Savings rate</div><div class="v">${income ? pct(saved / income) : '—'}</div></div>
       </div>
     </div>
@@ -384,17 +426,31 @@ function yearInsights(y, per, es, counted, saved, income) {
 }
 
 function emptyState(msg) {
-  return `<div class="card empty"><div class="big-ic">🪴</div><p>${esc(msg)}</p><button class="btn" data-act="goto-today" style="max-width:260px;margin:0 auto">Add spending</button></div>`;
+  return `<div class="card empty" style="padding:0"><div class="scene">${scene()}</div><p>${esc(msg)}</p><button class="btn" data-act="goto-today">Add spending <span class="arrow">→</span></button></div>`;
 }
+
+/* ---- first-launch welcome ---- */
+views.welcome = () => `
+  <div class="welcome">
+    <div class="scene">${scene()}</div>
+    <div class="shade"></div>
+    <div class="logo">Daily Spend ✦</div>
+    <div class="copy">
+      <h1>Know where every ringgit goes</h1>
+      <p>Log what you spend in seconds, then see clear monthly and yearly insights. Your data stays private on this device.</p>
+      <button class="btn light" data-act="start">Let’s go <span class="arrow">→</span></button>
+    </div>
+  </div>`;
 
 /* ---- settings ---- */
 views.settings = () => {
   const s = db.settings, last = s.lastBackup ? new Date(s.lastBackup).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Never';
   const used = new Set(db.entries.map(e => e.cat));
   return `
-    <h1 style="margin-top:18px">Settings</h1>
-    <div class="section-title"><span>Money</span></div>
+    <h1 class="page-title">Settings</h1>
+    <div class="section-title"><span>You & money</span></div>
     <div class="list">
+      <div class="cell"><label for="s-name">Your name</label><input id="s-name" data-set="name" maxlength="20" placeholder="For the greeting" value="${esc(s.name || '')}" autocomplete="given-name"></div>
       <div class="cell"><label for="s-income">Monthly income</label><input id="s-income" data-set="income" inputmode="decimal" value="${s.income}"></div>
       <div class="cell"><label for="s-goal">Savings goal (%)</label><input id="s-goal" data-set="goal" inputmode="numeric" value="${Math.round(s.goal * 100)}"></div>
       <div class="cell"><label for="s-cur">Currency</label><input id="s-cur" data-set="currency" maxlength="4" value="${esc(s.currency)}"></div>
@@ -404,7 +460,7 @@ views.settings = () => {
     <div class="section-title"><span>Categories & monthly budgets</span><span>${money(totalBudget(), 0)}</span></div>
     <div class="list">
       ${db.cats.map((c, i) => `<div class="cell budget-cell">
-        <input class="emoji" data-cat="${i}" data-f="icon" value="${esc(c.icon)}" maxlength="4" aria-label="Icon">
+        <input class="emoji" ${tint(c.id)} data-cat="${i}" data-f="icon" value="${esc(c.icon)}" maxlength="4" aria-label="Icon">
         <input class="name" data-cat="${i}" data-f="name" value="${esc(c.name)}" maxlength="28" aria-label="Category name">
         <input class="money" data-cat="${i}" data-f="budget" inputmode="decimal" value="${c.budget}" aria-label="Monthly budget for ${esc(c.name)}">
         ${used.has(c.id) ? '' : `<button class="del" data-act="del-cat" data-i="${i}" aria-label="Remove ${esc(c.name)}">⊖</button>`}
@@ -422,7 +478,7 @@ views.settings = () => {
     <p class="footnote">Your spending is stored <b>only on this device</b>, never online. Back up regularly. To move data between your phone and laptop, back up on one and “Restore / merge” on the other — entries are combined, not duplicated.</p>
 
     <div class="section-title"><span>Install</span></div>
-    <div class="card" style="font-size:15px;line-height:1.5">
+    <div class="card install">
       <b>iPhone:</b> open in Safari → Share → <i>Add to Home Screen</i>.<br>
       <b>Android:</b> Chrome menu ⋮ → <i>Install app</i>.<br>
       <b>Laptop:</b> Chrome/Edge address bar → install icon.<br>
@@ -441,6 +497,7 @@ function render(scrollTop = false) {
     const on = b.dataset.tab === (ui.tab === 'edit' ? '' : ui.tab);
     b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false');
   });
+  document.body.classList.toggle('no-nav', ui.tab === 'welcome');
   $('#view').innerHTML = views[ui.tab]();
   if (scrollTop) window.scrollTo(0, 0);
 }
@@ -542,6 +599,8 @@ document.addEventListener('click', e => {
     case 'y-next': ui.year++; render(); break;
     case 'goto-month': ui.month = el.dataset.m; ui.tab = 'month'; render(true); break;
     case 'goto-today': go('today'); break;
+    case 'goto-settings': go('settings'); break;
+    case 'start': db.settings.welcomed = true; save(); go('today'); break;
     case 'export': exportJSON(); break;
     case 'csv': exportCSV(); break;
     case 'import': $('#import-file').click(); break;
@@ -560,6 +619,7 @@ document.addEventListener('change', e => {
     if (k === 'income') s.income = Math.max(0, parseFloat(t.value) || 0);
     if (k === 'goal') s.goal = Math.min(100, Math.max(0, parseFloat(t.value) || 0)) / 100;
     if (k === 'currency') s.currency = t.value.trim().slice(0, 4) || 'RM';
+    if (k === 'name') s.name = t.value.trim().slice(0, 20);
     save(); toast('Saved'); render();
   }
   if (t.dataset.cat !== undefined) {
@@ -609,6 +669,7 @@ window.addEventListener('storage', e => { if (e.key === KEY) refresh(); });
 
 /* ---------------- start ---------------- */
 ui.form = freshForm();
+if (!db.settings.welcomed && !db.entries.length) ui.tab = 'welcome';
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
